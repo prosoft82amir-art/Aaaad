@@ -1,0 +1,19 @@
+{
+  "canvas": [1920, 1080],
+  "safe_margin": 96,
+  "watermark": "سواد و بصیرت",
+  "colors": {
+    "bg": "#0B1D1C",
+    "bg2": "#16332F",
+    "ink": "#F4F1E6",
+    "muted": "#9DB2AC",
+    "accent": "#C9A227",
+    "accent2": "#2E7D6E",
+    "line": "#1F4640"
+  },
+  "fonts": {
+    "display": "Vazirmatn-Bold.ttf",
+    "body": "Vazirmatn-Regular.ttf",
+    "serif": "NotoNaskhArabic-Regular.ttf"
+  }
+}
