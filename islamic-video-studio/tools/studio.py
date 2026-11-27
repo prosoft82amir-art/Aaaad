@@ -234,65 +234,13 @@ def render_scene(sc, index=1):
 
 
 # ------------------------------------------------------------- audio/video
-def wav_to_mp3(wav: Path, dest: Path):
-    ffmpeg, _ = binaries()
-    run([ffmpeg, "-y", "-i", wav, "-c:a", "libmp3lame", "-b:a", "192k", "-ac", "1", dest])
-    Path(wav).unlink(missing_ok=True)
-
-
-_MMS_CACHE = {}
-
-
 def tts(text, dest: Path, voice: str, rate: str = "+0%", force=False,
-        engine: str = "edge", length_scale: float = 1.08):
-    """سه موتور: edge (ابر، نورال) | piper (محلی، ONNX) | mms (محلی، VITS)"""
-    dest = Path(dest)
-    if dest.exists() and dest.stat().st_size > 2000 and not force:
-        return dest
+        engine: str = "edge", length_scale: float = 1.08, raw: bool = False):
+    """پوستهٔ نازک روی tts_engine: نرمال‌سازی متن، شکستن عبارت، سنتز."""
+    from tts_engine import synthesize
 
-    if engine == "piper":
-        model = VOICES / f"{voice}-medium.onnx"
-        if not model.exists():
-            sys.exit(f"مدل پیپر پیدا نشد: {model} (متغیر STUDIO_VOICES را ببینید)")
-        exe = shutil.which("piper") or str(Path(sys.executable).parent / "piper")
-        wav = dest.with_suffix(".wav")
-        run([exe, "-m", model, "-f", wav, "--length-scale", f"{length_scale}",
-             "--sentence-silence", "0.45"], stdin=text)
-        wav_to_mp3(wav, dest)
-
-    elif engine == "mms":
-        try:
-            import numpy as np
-            import torch
-            from transformers import AutoTokenizer, VitsModel
-        except Exception:
-            sys.exit("برای engine=mms باید torch و transformers نصب باشد.")
-        if voice not in _MMS_CACHE:
-            _MMS_CACHE[voice] = (
-                AutoTokenizer.from_pretrained(voice),
-                VitsModel.from_pretrained(voice).eval(),
-            )
-        tok, model = _MMS_CACHE[voice]
-        with torch.no_grad():
-            wav = model(**tok(text, return_tensors="pt")).waveform[0].numpy()
-        sr = model.config.sampling_rate
-        peak = float(np.abs(wav).max()) or 1.0
-        wav = (wav / peak * 0.89 * 32767).astype("<i2")
-        tmp = dest.with_suffix(".wav")
-        import wave as _w
-        with _w.open(str(tmp), "wb") as f:
-            f.setnchannels(1)
-            f.setsampwidth(2)
-            f.setframerate(sr)
-            f.writeframes(wav.tobytes())
-        wav_to_mp3(tmp, dest)
-
-    else:
-        exe = shutil.which("edge-tts")
-        base = [exe] if exe else [sys.executable, "-m", "edge_tts"]
-        # --rate=-4% با علامت = لازم است، وگرنه argparse مقدار منفی را گزینه می‌بیند
-        run(base + ["--voice", voice, f"--rate={rate}", "--text", text, "--write-media", dest])
-    return dest
+    return synthesize(text, Path(dest), engine=engine, voice=voice, rate=rate,
+                      length_scale=length_scale, force=force, raw=raw)
 
 
 def probe_duration(path) -> float:
@@ -450,6 +398,8 @@ def main():
     t.add_argument("--out", required=True)
     t.add_argument("--voice", default="fa-IR-FaridNeural")
     t.add_argument("--rate", default="+0%")
+    t.add_argument("--engine", choices=["edge", "piper", "mms"], default="edge")
+    t.add_argument("--raw", action="store_true", help="بدون نرمال‌سازی (برای مقایسه)")
 
     b = sub.add_parser("build", help="ساخت کامل ویدیو از deck.json")
     b.add_argument("deck")
@@ -468,7 +418,8 @@ def main():
         render_scene(sc, args.index).save(dest)
         print("✓", dest)
     elif args.cmd == "tts":
-        tts(args.text, Path(args.out), args.voice, args.rate, force=True)
+        tts(args.text, Path(args.out), args.voice, args.rate, force=True,
+            engine=args.engine, raw=args.raw)
         print("✓", args.out)
     elif args.cmd == "build":
         build(Path(args.deck), Path(args.outdir) if args.outdir else None, args.force,
