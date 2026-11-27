@@ -15,7 +15,8 @@ islamic-video-studio/
 │   ├── 03-storyboard-and-design.md
 │   ├── 04-voice-and-audio.md
 │   ├── 05-render-and-edit.md
-│   └── 06-qa-publishing-and-impact.md
+│   ├── 06-qa-publishing-and-impact.md
+│   └── 07-micro-lesson-craft.md
 ├── templates/              قالب‌های کاری
 │   ├── brief.md
 │   ├── source-sheet.csv
