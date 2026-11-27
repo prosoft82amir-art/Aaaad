@@ -18,6 +18,7 @@ python islamic-video-studio/tools/studio.py build islamic-video-studio/projects/
 | نرخ فریم | ۳۰ (یا ۲۵ برای پخش تلویزیونی) |
 | ویدیو | H.264، CRF ۲۰، `yuv420p` |
 | صدا | AAC، 48kHz، استریو، −۱۴ LUFS، سقف −۱٫۵ dBTP |
+| مدت | ۲ تا ۵ دقیقه (۱۲۰–۳۰۰ ثانیه)؛ زیر ۲ دقیقه ساخته نمی‌شود |
 | زیرنویس | SRT فارسی، حداکثر دو خط، بدون خطای نیم‌فاصله |
 | نام‌گذاری | `projects/NNN-موضوع/` و `out/video.mp4` |
 

@@ -323,9 +323,14 @@ def build(deck_path: Path, outdir: Path = None, force=False):
          "-ar", "48000", "-ac", "2", final])
 
     write_srt(cues, out / "subtitle.srt")
+    total = probe_duration(final)
     print("\n✓ ویدیو:", final)
     print("✓ زیرنویس:", out / "subtitle.srt")
-    print(f"✓ مدت: {probe_duration(final):.1f} ثانیه | صحنه‌ها: {len(clips)}")
+    print(f"✓ مدت: {total:.1f} ثانیه | صحنه‌ها: {len(clips)}")
+    if total < 120:
+        print("⚠ قطعه کوتاه‌تر از ۲ دقیقه است؛ استاندارد ۲ تا ۵ دقیقه رعایت نشده.")
+    elif total > 300:
+        print("⚠ قطعه بلندتر از ۵ دقیقه است؛ موضوع را به دو قطعه بشکنید.")
     return final
 
 
