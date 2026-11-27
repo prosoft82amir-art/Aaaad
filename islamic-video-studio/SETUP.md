@@ -31,6 +31,33 @@ python islamic-video-studio/tools/studio.py doctor
 | فونت وزیرمتن (۳ وزن) | متن فارسی روی تصویر | مجوز OFL |
 | فونت نسخ (Noto Naskh Arabic) | آیات و احادیث | مجوز OFL |
 
+## موتورهای صدا (سه گزینه)
+
+| موتور | کیفیت | نیاز |
+|---|---|---|
+| `edge` | نورال ابری؛ روان ولی ماشینی | اینترنت (بدون کلید) |
+| `piper` | محلی؛ ONNX؛ ۶ گویندهٔ فارسی | ~۶۰MB برای هر گوینده |
+| `mms` | محلی؛ VITS فیس‌بوک؛ یک گویندهٔ زن | torch + transformers (~۱GB) |
+
+```bash
+# piper + گویندگان فارسی
+pip install piper-tts
+mkdir -p .venv/voices && B=https://huggingface.co/rhasspy/piper-voices/resolve/main/fa/fa_IR
+for v in ganji ganji_adabi amir gyro reza_ibrahim magnoliasis; do
+  curl -fsSL -o .venv/voices/$v-medium.onnx "$B/$v/medium/fa_IR-$v-medium.onnx"
+  curl -fsSL -o .venv/voices/$v-medium.onnx.json "$B/$v/medium/fa_IR-$v-medium.onnx.json"
+done
+
+# mms (اختیاری، سنگین)
+pip install torch --index-url https://download.pytorch.org/whl/cpu && pip install transformers
+
+# ساخت با موتور دلخواه
+python tools/studio.py build projects/<name>/deck.json --engine piper --voice ganji -o out-piper
+python tools/studio.py build projects/<name>/deck.json --engine mms -o out-mms
+```
+
+مسیر گویندگان با متغیر `STUDIO_VOICES` قابل تغییر است (پیش‌فرض: `.venv/voices`).
+
 ## صداهای فارسی موجود
 
 ```bash

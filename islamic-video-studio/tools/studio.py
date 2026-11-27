@@ -11,6 +11,7 @@
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -23,6 +24,7 @@ from PIL import Image, ImageDraw, ImageFont, features
 
 ROOT = Path(__file__).resolve().parent.parent
 FONT_DIR = ROOT / "assets" / "fonts"
+VOICES = Path(os.environ.get("STUDIO_VOICES", ROOT.parent / ".venv" / "voices"))
 THEME = json.loads((ROOT / "tools" / "theme.json").read_text(encoding="utf-8"))
 
 HAS_RAQM = features.check("raqm")
@@ -75,9 +77,10 @@ def binaries():
     return ffmpeg, ffprobe
 
 
-def run(cmd, quiet=True):
+def run(cmd, quiet=True, stdin=None):
     proc = subprocess.run(
         [str(c) for c in cmd],
+        input=stdin,
         stdout=subprocess.PIPE if quiet else None,
         stderr=subprocess.STDOUT if quiet else None,
         text=True,
@@ -231,14 +234,64 @@ def render_scene(sc, index=1):
 
 
 # ------------------------------------------------------------- audio/video
-def tts(text, dest: Path, voice: str, rate: str = "+0%", force=False):
+def wav_to_mp3(wav: Path, dest: Path):
+    ffmpeg, _ = binaries()
+    run([ffmpeg, "-y", "-i", wav, "-c:a", "libmp3lame", "-b:a", "192k", "-ac", "1", dest])
+    Path(wav).unlink(missing_ok=True)
+
+
+_MMS_CACHE = {}
+
+
+def tts(text, dest: Path, voice: str, rate: str = "+0%", force=False,
+        engine: str = "edge", length_scale: float = 1.08):
+    """سه موتور: edge (ابر، نورال) | piper (محلی، ONNX) | mms (محلی، VITS)"""
     dest = Path(dest)
     if dest.exists() and dest.stat().st_size > 2000 and not force:
         return dest
-    exe = shutil.which("edge-tts")
-    base = [exe] if exe else [sys.executable, "-m", "edge_tts"]
-    # --rate=-4% با علامت = لازم است، وگرنه argparse مقدار منفی را گزینه می‌بیند
-    run(base + ["--voice", voice, f"--rate={rate}", "--text", text, "--write-media", dest])
+
+    if engine == "piper":
+        model = VOICES / f"{voice}-medium.onnx"
+        if not model.exists():
+            sys.exit(f"مدل پیپر پیدا نشد: {model} (متغیر STUDIO_VOICES را ببینید)")
+        exe = shutil.which("piper") or str(Path(sys.executable).parent / "piper")
+        wav = dest.with_suffix(".wav")
+        run([exe, "-m", model, "-f", wav, "--length-scale", f"{length_scale}",
+             "--sentence-silence", "0.45"], stdin=text)
+        wav_to_mp3(wav, dest)
+
+    elif engine == "mms":
+        try:
+            import numpy as np
+            import torch
+            from transformers import AutoTokenizer, VitsModel
+        except Exception:
+            sys.exit("برای engine=mms باید torch و transformers نصب باشد.")
+        if voice not in _MMS_CACHE:
+            _MMS_CACHE[voice] = (
+                AutoTokenizer.from_pretrained(voice),
+                VitsModel.from_pretrained(voice).eval(),
+            )
+        tok, model = _MMS_CACHE[voice]
+        with torch.no_grad():
+            wav = model(**tok(text, return_tensors="pt")).waveform[0].numpy()
+        sr = model.config.sampling_rate
+        peak = float(np.abs(wav).max()) or 1.0
+        wav = (wav / peak * 0.89 * 32767).astype("<i2")
+        tmp = dest.with_suffix(".wav")
+        import wave as _w
+        with _w.open(str(tmp), "wb") as f:
+            f.setnchannels(1)
+            f.setsampwidth(2)
+            f.setframerate(sr)
+            f.writeframes(wav.tobytes())
+        wav_to_mp3(tmp, dest)
+
+    else:
+        exe = shutil.which("edge-tts")
+        base = [exe] if exe else [sys.executable, "-m", "edge_tts"]
+        # --rate=-4% با علامت = لازم است، وگرنه argparse مقدار منفی را گزینه می‌بیند
+        run(base + ["--voice", voice, f"--rate={rate}", "--text", text, "--write-media", dest])
     return dest
 
 
@@ -267,7 +320,7 @@ def write_srt(cues, dest: Path):
     dest.write_text("\n".join(out), encoding="utf-8")
 
 
-def build(deck_path: Path, outdir: Path = None, force=False):
+def build(deck_path: Path, outdir: Path = None, force=False, engine: str = None, voice: str = None):
     ffmpeg, _ = binaries()
     deck_path = Path(deck_path)
     deck = json.loads(deck_path.read_text(encoding="utf-8"))
@@ -275,8 +328,17 @@ def build(deck_path: Path, outdir: Path = None, force=False):
     parts_dir = out / "parts"
     parts_dir.mkdir(parents=True, exist_ok=True)
 
-    voice = deck.get("voice", "fa-IR-FaridNeural")
+    engine = engine or deck.get("engine", "edge")
+    default_voice = {"piper": "ganji", "mms": "facebook/mms-tts-fas"}.get(engine, "fa-IR-FaridNeural")
+    deck_voice = deck.get("voice")
+    if deck_voice and engine == "edge" and not deck_voice.startswith("fa-IR"):
+        deck_voice = None  # نام گویندهٔ موتور محلی، برای edge معتبر نیست
+    elif deck_voice and engine != "edge" and deck_voice.startswith("fa-IR"):
+        deck_voice = None  # نام گویندهٔ edge، برای موتور محلی معتبر نیست
+    voice = voice or deck_voice or default_voice
     rate = deck.get("rate", "+0%")
+    length_scale = float(deck.get("length_scale", 1.08))
+    print(f"موتور صدا: {engine} | گوینده: {voice}")
     width, height = CANVAS
     clips, cues, clock = [], [], 0.0
 
@@ -286,7 +348,8 @@ def build(deck_path: Path, outdir: Path = None, force=False):
         render_scene(sc, i).save(png)
 
         speech = sc.get("narration") or sc.get("title", "")
-        audio = tts(speech, parts_dir / f"{i:02d}.mp3", voice, rate, force=force)
+        audio = tts(speech, parts_dir / f"{i:02d}.mp3", voice, rate, force=force,
+                    engine=engine, length_scale=length_scale)
         dur = probe_duration(audio)
         fade = min(0.45, max(0.2, dur / 8))
         clip = parts_dir / f"{i:02d}.mp4"
@@ -354,6 +417,16 @@ def doctor():
         print("  ✗ ffmpeg/ffprobe")
         ok = False
     print(f"  · Raqm (شکل‌دهی بومی فارسی): {'فعال' if HAS_RAQM else 'غیرفعال — از reshaper استفاده می‌شود'}")
+    piper = shutil.which("piper") or str(Path(sys.executable).parent / "piper")
+    voices = sorted(p.name.replace("-medium.onnx", "") for p in VOICES.glob("*-medium.onnx")) if VOICES.is_dir() else []
+    print(f"  · موتور محلی piper: {'موجود' if Path(piper).exists() else 'نصب نیست'}")
+    print(f"  · گویندگان محلی ({VOICES}): {', '.join(voices) if voices else 'هیچ'}")
+    try:
+        import torch  # noqa: F401
+
+        print("  · موتور محلی mms: موجود (torch نصب است)")
+    except Exception:
+        print("  · موتور محلی mms: نصب نیست")
     for role, name in THEME["fonts"].items():
         p = FONT_DIR / name
         print(f"  {'✓' if p.exists() else '✗'} فونت {role}: {name}")
@@ -382,6 +455,8 @@ def main():
     b.add_argument("deck")
     b.add_argument("-o", "--outdir", default=None)
     b.add_argument("--force", action="store_true", help="تولید مجدد صداها")
+    b.add_argument("--engine", choices=["edge", "piper", "mms"], default=None)
+    b.add_argument("--voice", default=None)
 
     args = ap.parse_args()
     if args.cmd == "doctor":
@@ -396,7 +471,8 @@ def main():
         tts(args.text, Path(args.out), args.voice, args.rate, force=True)
         print("✓", args.out)
     elif args.cmd == "build":
-        build(Path(args.deck), Path(args.outdir) if args.outdir else None, args.force)
+        build(Path(args.deck), Path(args.outdir) if args.outdir else None, args.force,
+              engine=args.engine, voice=args.voice)
 
 
 if __name__ == "__main__":

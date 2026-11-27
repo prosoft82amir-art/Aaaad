@@ -1,6 +1,7 @@
 .venv/
 __pycache__/
 *.pyc
-projects/*/out/
+projects/*/out*/
+projects/*/audio/_engine-tests/*.wav
 projects/*/slide-*.png
 .DS_Store

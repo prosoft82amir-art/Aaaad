@@ -2,9 +2,19 @@
 
 **هدف:** صدایی که امانت را منتقل کند: آرام، روشن، بدون هیجان‌سازی.
 
+## سه موتور، سه صدا
+
+| موتور | گوینده | جنس | نكته |
+|---|---|---|---|
+| `edge` | `fa-IR-FaridNeural` / `fa-IR-DilaraNeural` | مرد / زن | نورال ابری؛ روان ولی ماشینی‌تر |
+| `piper` | `ganji`, `ganji_adabi`, `amir`, `gyro`, `reza_ibrahim`, `magnoliasis` | عمدتاً مرد | محلی، سریع، قابل تنظیم با `--length-scale` |
+| `mms` | `facebook/mms-tts-fas` | زن | محلی، ۱۶kHz، ساده‌تر |
+
+**نکتهٔ مهم:** کیفیت طبیعی‌بودن را گوش انسان باید داوری کند، نه ابزار. هر تغییر صدا با نمونهٔ کوتاه و سپس فایل کامل آزموده می‌شود و انتخاب با کارفرماست.
+
 ## تنظیم لحن
 - سرعت: `-5%` تا `-2%` برای موضوعات دینی و تاریخی؛ `+0%` برای سواد رسانه‌ای.
-- صدای مرد: `fa-IR-FaridNeural` — صدای زن: `fa-IR-DilaraNeural`.
+- برای piper: `length_scale` بزرگ‌تر = آرام‌تر (پیش‌فرض ۱٫۰۸)؛ `sentence_silence` = مکث بین جمله‌ها.
 - جمله‌های کوتاه، مکث کوتاه؛ تن صدا در نقل آیات، محتاط و بدون اغراق.
 
 ## قواعد
@@ -17,9 +27,10 @@
 ## دستورها
 
 ```bash
-# نمونهٔ صدا
-python tools/studio.py tts --text "متن آزمایشی" --out voice/test.mp3 \
-  --voice fa-IR-FaridNeural --rate -4%
+# نمونهٔ صدا (سه موتور)
+python tools/studio.py tts --text "متن آزمایشی" --out voice/edge.mp3 --voice fa-IR-FaridNeural --rate -4%
+python tools/studio.py build projects/<name>/deck.json --engine piper --voice ganji -o out-piper
+python tools/studio.py build projects/<name>/deck.json --engine mms -o out-mms
 
 # بازتولید صداهای یک پروژه پس از تغییر متن
 python tools/studio.py build projects/<name>/deck.json --force
